@@ -70,4 +70,65 @@ describe("Markdown reader", () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(typesetPromise).toHaveBeenCalledTimes(2);
   });
+
+  it("renders multiple Mermaid diagrams with unique SVG IDs to avoid Date.now collisions", async () => {
+    document.body.innerHTML = `
+      <main id="markdown">
+        <pre class="mermaid">flowchart TD\nA --&gt; B</pre>
+        <pre class="mermaid">sequenceDiagram\nA-&gt;&gt;B: hi</pre>
+        <pre class="mermaid">flowchart TD\nC --&gt; D</pre>
+        <pre><code class="language-mermaid">flowchart LR\nE --&gt; F</code></pre>
+      </main>`;
+
+    const seenIds: string[] = [];
+    const bindFunctions = vi.fn();
+    const run = vi.fn().mockResolvedValue(undefined);
+    const render = vi.fn(async (id: string, text: string) => {
+      seenIds.push(id);
+      return { svg: `<svg id="${id}" data-src="${text.split("\n")[0]}"></svg>`, bindFunctions };
+    });
+
+    await enhanceMarkdown({
+      container: "#markdown",
+      mermaid: { initialize: vi.fn(), run, render }
+    });
+
+    expect(run).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalledTimes(4);
+    expect(new Set(seenIds).size).toBe(4);
+    const svgs = Array.from(document.querySelectorAll("#markdown .mermaid svg"));
+    expect(svgs).toHaveLength(4);
+    expect(new Set(svgs.map(svg => svg.id)).size).toBe(4);
+    expect(bindFunctions).toHaveBeenCalledTimes(4);
+  });
+
+  it("continues rendering remaining diagrams and cleans up stray nodes when one diagram fails", async () => {
+    document.body.innerHTML = `
+      <main id="markdown">
+        <pre class="mermaid">invalid syntax</pre>
+        <pre class="mermaid">flowchart TD\nA --&gt; B</pre>
+      </main>`;
+
+    const renderError = new Error("Mermaid parse error");
+    const render = vi.fn(async (id: string, text: string) => {
+      if (text === "invalid syntax") {
+        const orphan = document.createElement("div");
+        orphan.id = `d${id}`;
+        document.body.appendChild(orphan);
+        throw renderError;
+      }
+      return { svg: `<svg id="${id}"></svg>` };
+    });
+
+    await expect(
+      enhanceMarkdown({
+        container: "#markdown",
+        mermaid: { initialize: vi.fn(), run: vi.fn(), render }
+      })
+    ).rejects.toBe(renderError);
+
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(document.querySelectorAll("#markdown .mermaid svg")).toHaveLength(1);
+    expect(document.querySelector("[id^='daiursoft-mermaid-']")).toBeNull();
+  });
 });

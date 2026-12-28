@@ -5,6 +5,7 @@ export type {
   Highlighter,
   MathJaxApi,
   MermaidApi,
+  MermaidRenderResult,
   ReaderDependencies,
   RenderReaderOptions
 } from "./reader";
