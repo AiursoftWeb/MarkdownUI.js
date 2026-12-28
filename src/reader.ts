@@ -2,9 +2,15 @@ export interface Highlighter {
   highlightElement(element: HTMLElement): void;
 }
 
+export interface MermaidRenderResult {
+  svg: string;
+  bindFunctions?: (element: Element) => void;
+}
+
 export interface MermaidApi {
   initialize(options: { startOnLoad: boolean; securityLevel: "strict"; theme?: string }): void;
   run(options: { nodes: HTMLElement[] }): Promise<void>;
+  render?(id: string, text: string, container?: HTMLElement): Promise<MermaidRenderResult>;
 }
 
 export interface MathJaxApi {
@@ -29,8 +35,17 @@ export interface RenderReaderOptions extends ReaderDependencies {
 
 type MarkdownGlobals = typeof globalThis & ReaderDependencies;
 
+const MERMAID_SEQUENCE_KEY = Symbol.for("aiursoft.markdownUi.mermaidRenderSequence");
+
 let mermaidQueue: Promise<void> = Promise.resolve();
 let mathJaxQueue: Promise<void> = Promise.resolve();
+
+function nextMermaidSvgId(): string {
+  const store = globalThis as Record<symbol, number | undefined>;
+  const next = (store[MERMAID_SEQUENCE_KEY] ?? 0) + 1;
+  store[MERMAID_SEQUENCE_KEY] = next;
+  return `aiursoft-mermaid-${next}`;
+}
 
 function serialize(
   queue: Promise<void>,
@@ -121,7 +136,32 @@ export async function enhanceMarkdown(options: RenderReaderOptions): Promise<voi
           securityLevel: "strict",
           theme: options.mermaidTheme
         });
-        await mermaid.run({ nodes: connectedNodes });
+        if (typeof mermaid.render === "function") {
+          let firstError: unknown;
+          let hasError = false;
+          for (const node of connectedNodes) {
+            if (!node.isConnected || node.dataset.processed === "true") continue;
+            const source = (node.textContent ?? "").trim();
+            if (!source) continue;
+            const id = nextMermaidSvgId();
+            try {
+              const rendered = await mermaid.render(id, source, node);
+              if (!node.isConnected) continue;
+              node.innerHTML = rendered.svg;
+              node.dataset.processed = "true";
+              rendered.bindFunctions?.(node);
+            } catch (error) {
+              document.getElementById(`d${id}`)?.remove();
+              if (!hasError) {
+                hasError = true;
+                firstError = error;
+              }
+            }
+          }
+          if (hasError) throw firstError;
+        } else {
+          await mermaid.run({ nodes: connectedNodes });
+        }
       }, next => {
         mermaidQueue = next;
       });
