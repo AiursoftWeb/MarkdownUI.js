@@ -52,6 +52,7 @@
     "url": "https://github.com/AiursoftWeb/MarkdownUI.js.git"
   },
   "overrides": {
+    "minimatch": "^11.0.31",
     "parse5": "8.1.1"
   }
 }
