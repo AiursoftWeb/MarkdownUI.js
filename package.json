@@ -22,7 +22,7 @@
     "./browser": "./dist/index.global.js"
   },
   "scripts": {
-    "clean": "rimraf dist coverage",
+    "clean": "node -e \"import('node:fs').then(fs => { for (const p of ['dist', 'coverage']) fs.rmSync(p, { recursive: true, force: true }); })\"",
     "build": "npm run clean && tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
@@ -36,7 +36,6 @@
     "@types/markdown-it": "14.2.0",
     "@vitest/coverage-v8": "4.1.12",
     "jsdom": "26.1.0",
-    "rimraf": "6.1.4",
     "tsup": "9.0.0",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
@@ -53,6 +52,7 @@
   },
   "overrides": {
     "minimatch": "^11.0.31",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "ws": "^8.23.4"
   }
 }
